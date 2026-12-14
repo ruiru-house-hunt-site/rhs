@@ -2,36 +2,87 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
+    function emailOk() { return signedIn() && request.auth.token.email_verified == true; }
     function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
     function isAdmin() { return signedIn() && me().role == 'admin'; }
+    function owns(d) { return signedIn() && d.landlordId == request.auth.uid; }
+    function txt(v, n) { return v is string && v.size() <= n; }
+    function okListing(d) {
+      return d.keys().hasOnly(['title','area','type','rent','phone','desc','water','parking','images','ref','landlordId','landlordName','status','availability','verified','landlordVerified','featured','createdAt'])
+        && txt(d.title, 80) && d.title.size() > 2 && txt(d.desc, 600)
+        && d.area in ['Ruiru','Mwihoko','Mumbi','Githurai 45','Kahawa Sukari','Ruai']
+        && d.type in ['bedsitter','one_bedroom','two_bedroom','three_bedroom','shop']
+        && d.rent is number && d.rent >= 500 && d.rent <= 1000000
+        && txt(d.phone, 16) && d.images is list && d.images.size() <= 4
+        && d.landlordVerified == false;
+    }
 
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      // People may only sign up as tenant, landlord or agent. Admin is set manually in the console.
+      // Nobody can sign up as admin or pre-verified. Admin is set by hand in the console.
       allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['fullName','phone','email','role','verified','active','saved','createdAt'])
         && request.resource.data.role in ['tenant','landlord','agent']
-        && request.resource.data.verified == false && request.resource.data.active == true;
+        && request.resource.data.verified == false && request.resource.data.active == true
+        && txt(request.resource.data.fullName, 60) && txt(request.resource.data.phone, 16)
+        && request.resource.data.saved is list && request.resource.data.saved.size() == 0;
       allow update: if isAdmin() || (request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saved','fullName','phone']));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saved','fullName','phone'])
+        && request.resource.data.saved.size() <= 100);
     }
+
     match /listings/{id} {
-      allow read: if resource.data.status == 'approved' || (signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin()));
-      allow create: if signedIn() && request.resource.data.landlordId == request.auth.uid
+      allow read: if resource.data.status == 'approved' || owns(resource.data) || isAdmin();
+      allow create: if emailOk() && owns(request.resource.data) && okListing(request.resource.data)
         && request.resource.data.status == 'pending' && request.resource.data.verified == false
         && request.resource.data.featured == false
         && me().role in ['landlord','agent'] && me().active == true;
-      allow update: if isAdmin() || (signedIn() && resource.data.landlordId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability','title','rent','desc','phone','water','parking','images']));
-      allow delete: if signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin());
+      // Occupied toggle is free. Any content edit sends the listing back to 'pending' for re-review.
+      allow update: if isAdmin() || (owns(resource.data) && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','rent','desc','phone','water','parking','images','status'])
+              && request.resource.data.status == 'pending')));
+      allow delete: if owns(resource.data) || isAdmin();
     }
+
+    // Landlord ID and ownership documents (files live in private Storage path verification/{uid}/)
+    match /kyc/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if isAdmin() || (emailOk() && request.auth.uid == uid
+        && me().role in ['landlord','agent']
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.keys().hasOnly(['uid','status','idPath','proofPath','note','submittedAt'])
+        && request.resource.data.idPath.matches('verification/' + uid + '/.*')
+        && request.resource.data.proofPath.matches('verification/' + uid + '/.*')
+        && txt(request.resource.data.note, 300));
+      allow delete: if isAdmin();
+    }
+
+    // One report per user per listing (document id enforces it)
     match /reports/{id} {
-      allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid && request.resource.data.status == 'open';
+      allow create: if emailOk() && request.resource.data.reporterId == request.auth.uid
+        && id == request.resource.data.propertyId + '_' + request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.keys().hasOnly(['propertyId','propertyTitle','reason','details','reporterId','status','createdAt'])
+        && txt(request.resource.data.reason, 80) && txt(request.resource.data.details, 400);
       allow read, update, delete: if isAdmin();
     }
+
     match /enquiries/{id} {
-      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid && request.resource.data.status == 'new';
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid && request.resource.data.status == 'new'
+        && request.resource.data.keys().hasOnly(['propertyId','propertyTitle','landlordId','tenantId','tenantName','tenantPhone','message','status','createdAt'])
+        && txt(request.resource.data.message, 500)
+        && request.resource.data.tenantName == me().fullName && request.resource.data.tenantPhone == me().phone
+        && get(/databases/$(db)/documents/listings/$(request.resource.data.propertyId)).data.landlordId == request.resource.data.landlordId;
       allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.landlordId == request.auth.uid || isAdmin());
-      allow update: if signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin());
+      allow update: if signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+
+    // Admin action log
+    match /audit/{id} {
+      allow create: if isAdmin() && request.resource.data.adminId == request.auth.uid;
+      allow read: if isAdmin();
     }
   }
 }

@@ -63,3 +63,15 @@ Deploy the Firestore/Storage rules separately with `firebase deploy --only fires
 ## Protect your API key
 In Google Cloud Console > APIs & Services > Credentials, restrict the browser key to your domains
 (`ruiru-house.web.app`, `ruiru-house.firebaseapp.com`, your .co.ke domain, `localhost`).
+
+## Anti-fraud and security (added Dec 2026)
+- **Landlords must be verified to go live.** Landlords/agents upload an ID and proof of ownership or authority (menu > Get verified). Files sit in a private Storage folder. Admin phones the landlord, then approves (documents are deleted) or rejects. Admin cannot approve a listing from an unverified landlord.
+- Listings show a **Verified landlord** badge. Admin cards flag rent 40%+ below the area average.
+- Email verification is required to post, upload or report. One report per user per listing.
+- Suspending a user suspends their live listings. Admin actions are written to the `audit` collection. Admin is signed out after 20 minutes idle.
+- Rules validate field names, types, sizes and ownership. Edits to a live listing send it back to review.
+- Photos are re-encoded in the browser (removes GPS metadata).
+- Deploy: `firebase deploy` (hosting with CSP headers, Firestore and Storage rules).
+- Existing listings and landlords: open Admin > Users and press Verify to set the badge on their listings.
+- Docker image now runs as non-root nginx on port 8080 with a read-only filesystem.
+- Do next: enable Firebase **App Check**, set an Auth **password policy** and **email enumeration protection**, restrict the API key by referrer, register with the ODPC, have a lawyer review Terms and Privacy.

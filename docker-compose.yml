@@ -4,5 +4,12 @@ services:
     image: ruiru-house-hunt:latest
     container_name: ruiru-house-hunt
     ports:
-      - "8080:80"
+      - "8080:8080"
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

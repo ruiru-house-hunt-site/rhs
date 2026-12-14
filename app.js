@@ -43,9 +43,12 @@ function nav(){
 const card=(p,extra)=>`<article class="card glass">${p.images?.[0]?`<img loading="lazy" src="${esc(p.images[0])}" alt="${esc(p.title)}">`:`<div class="ph">🏠</div>`}<div class="cb"><h3>${esc(p.title)}</h3><div class="rent">${money(p.rent)}<small>/month</small></div>
 <div><span class="tag">${esc(p.area)}</span><span class="tag">${esc(TYPES[p.type]||p.type)}</span>${p.verified?'<span class="tag ok">Verified</span>':""}${p.featured?'<span class="tag ft">Featured</span>':""}${p.water?'<span class="tag">Water</span>':""}${p.parking?'<span class="tag">Parking</span>':""}${p.availability==="occupied"?'<span class="tag">Occupied</span>':""}</div>
 <p>${esc(p.desc)}</p>${extra||""}</div></article>`;
+const extra=()=>`<section class="band steps"><h2>How it works</h2><div class="sg"><div class="glass"><b>1. Search</b><span>Pick your area, house type and budget across Ruiru, Mwihoko, Mumbi, Githurai 45, Kahawa Sukari and Ruai.</span></div><div class="glass"><b>2. Connect</b><span>WhatsApp the landlord or request a viewing straight from the listing.</span></div><div class="glass"><b>3. View, then pay</b><span>Visit the house in person and pay only when you are satisfied. We never collect rent or deposits.</span></div></div></section>
+<section class="band cta"><h2>Own a house or shop to let?</h2><p>List it free and reach tenants searching across Ruiru, Mwihoko, Mumbi, Githurai 45, Kahawa Sukari and Ruai.</p>${btn("go",user&&prof?"panel":"auth","List your property","d")}</section>
+<footer class="glass"><img src="favicon.svg" alt="" width="22" height="22"> <b>Ruiru House Hunt</b> · Find your next home · Never pay before you view</footer>`;
 function browse(){
-  $("#app").innerHTML=`<section class="hero glass"><h1>Find your next home</h1><p>Bedsitters, 1–3 bedroom houses and shops in Ruiru, Mwihoko, Mumbi, Githurai 45, Kahawa Sukari and Ruai.</p>
-  <div class="fl"><select id="fa">${aopt("All areas")}</select><select id="ft">${opt(TYPES,"All property types")}</select><input id="fm" type="number" min="0" placeholder="Max rent (KSh)"></div></section><div id="res" class="grid"></div>`;
+  $("#app").innerHTML=`<section class="hero"><h1>Find your next home</h1><p>Bedsitters, 1–3 bedroom houses and shops in Ruiru, Mwihoko, Mumbi, Githurai 45, Kahawa Sukari and Ruai.</p>
+  <div class="fl glass"><select id="fa">${aopt("All areas")}</select><select id="ft">${opt(TYPES,"All property types")}</select><input id="fm" type="number" min="0" placeholder="Max rent (KSh)"></div></section><div id="res" class="grid"></div>${extra()}`;
   $("#fa").value=F.a;$("#ft").value=F.t;$("#fm").value=F.m;
   ["fa","ft","fm"].forEach(i=>$("#"+i).oninput=()=>{F={a:$("#fa").value,t:$("#ft").value,m:$("#fm").value};results()});results();
 }

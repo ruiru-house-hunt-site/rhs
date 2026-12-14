@@ -55,7 +55,7 @@ service cloud.firestore {
         && exists(/databases/$(db)/documents/lprofile/$(request.auth.uid));
       // Occupied toggle is free. Any content edit sends the listing back to 'pending' for re-review.
       allow update: if isAdmin() || (owns(resource.data) && (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability'])
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability']) && request.resource.data.availability in ['available','booked','occupied'])
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmedAt']) && request.resource.data.confirmedAt == request.time)
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','area','type','rent','desc','water','parking','landmark','images','status','lat','lng'])
               && request.resource.data.status == 'pending' && okListing(request.resource.data))));
@@ -139,7 +139,8 @@ service cloud.firestore {
         && get(/databases/$(db)/documents/listings/$(request.resource.data.propertyId)).data.landlordId == request.resource.data.landlordId;
       allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.landlordId == request.auth.uid || isAdmin());
       allow update: if signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin())
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['new','contacted','viewing','booked','rented','closed'];
     }
 
     // Reviews: only by someone who sent an enquiry (document id = enquiry id)
@@ -173,6 +174,13 @@ service cloud.firestore {
         && get(/databases/$(db)/documents/listings/$(request.resource.data.listingId)).data.landlordId == request.auth.uid;
       allow read: if signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin());
       allow update, delete: if isAdmin();
+    }
+    // Push-notification tokens. Written by the owner, read only by the Cloud Function.
+    match /fcmTokens/{uid} {
+      allow create, update: if signedIn() && request.auth.uid == uid && me().role in ['landlord','agent','admin']
+        && request.resource.data.keys().hasOnly(['token','at']) && txt(request.resource.data.token, 400);
+      allow delete: if signedIn() && request.auth.uid == uid;
+      allow read: if false;
     }
     // STK push attempts: written only by the Cloud Function (Admin SDK bypasses these rules).
     match /mpesa/{id} {

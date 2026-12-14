@@ -9,6 +9,7 @@
  */
 const crypto = require("crypto");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const admin = require("firebase-admin");
@@ -151,4 +152,40 @@ exports.stkStatus = onCall({ secrets: [KEY, SECRET, PASSKEY] }, async req => {
   if (j.ResultCode === undefined) return { status: "pending" };
   await settle(id, String(j.ResultCode) === "0", { desc: j.ResultDesc, amount: null, receipt: "" });
   return { status: (await db.doc("mpesa/" + id).get()).data().status };
+});
+
+/**
+ * A tenant sends a viewing request: push a notification with the house photo and details.
+ * The landlord gets the tenant's details; every admin also gets the landlord's details.
+ * The trigger region must match your Firestore database location (see README). Set TRIGGER_REGION in functions/.env.
+ */
+exports.notifyInterest = onDocumentCreated({ document: "enquiries/{id}", region: process.env.TRIGGER_REGION || "us-central1" }, async ev => {
+  const e = ev.data?.data();
+  if (!e) return;
+  const [ls, lp, lu, admins] = await Promise.all([
+    db.doc("listings/" + e.propertyId).get(), db.doc("lprofile/" + e.landlordId).get(), db.doc("users/" + e.landlordId).get(),
+    db.collection("users").where("role", "==", "admin").get(),
+  ]);
+  const l = ls.data() || {}, q = lp.data() || {}, u = lu.data() || {};
+  const img = (l.images || []).find(x => /^https:\/\//.test(x));
+  const house = [l.title || e.propertyTitle, l.area, l.rent ? "KSh " + Number(l.rent).toLocaleString("en-KE") : "", l.ref].filter(Boolean).join(" · ").slice(0, 160);
+  const tenant = String(e.tenantName || "A tenant").slice(0, 40) + " (" + String(e.tenantPhone || "") + ")";
+  const landlord = (q.fullName || u.fullName || "") + " " + (q.phone || u.phone || "") + (q.agency ? " (" + q.agency + ")" : "");
+  const adminUids = admins.docs.map(d => d.id).filter(id => id !== e.landlordId);
+
+  const send = async (uids, body) => {
+    const snaps = await Promise.all(uids.map(x => db.doc("fcmTokens/" + x).get()));
+    const pairs = snaps.map((s, i) => ({ uid: uids[i], token: s.data()?.token })).filter(p => p.token);
+    if (!pairs.length) return;
+    const r = await admin.messaging().sendEachForMulticast({
+      tokens: pairs.map(p => p.token),
+      notification: { title: "A tenant is interested", body: body.slice(0, 400), ...(img ? { imageUrl: img } : {}) },
+      webpush: { fcmOptions: { link: "/" } },
+    });
+    await Promise.all(r.responses.map((x, i) => !x.success && /registration-token-not-registered|invalid-registration-token/.test(x.error?.code || "") ? db.doc("fcmTokens/" + pairs[i].uid).delete() : null));
+  };
+  await Promise.all([
+    e.landlordId ? send([e.landlordId], tenant + " wants to view " + house) : null,
+    adminUids.length ? send(adminUids, tenant + " wants to view " + house + ". Landlord: " + landlord.trim()) : null,
+  ]);
 });

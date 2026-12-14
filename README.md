@@ -150,3 +150,19 @@ Already built: **Admin > Tenants** (activity, satisfaction ratings, security fla
 - **Tenants (logged in) see the agency name** next to the agent's name on each listing. The licence number, office and owner count stay admin-only.
 - **Menu.** "Log in / Sign up" was removed from the side menu. Visitors now get **Log in** and **Create account** buttons on the home page. Logged-in users keep Log out in the menu.
 - Deploy the rules: `firebase deploy --only firestore,hosting`.
+
+## Interest alerts (added Dec 2026)
+When a tenant sends a viewing request, the landlord and every admin are alerted.
+- **Works now, free plan:** a pop-up message, a browser notification and the bell's **Recent alerts** list, while the site is open in a tab. Landlords and admins press **Turn on alerts** once on their dashboard.
+- **Push when the site is closed (Blaze plan):** a Cloud Function `notifyInterest` sends the push to the landlord and all admins.
+  1. Firebase console > Project settings > Cloud Messaging > Web Push certificates > Generate key pair. Paste the key into Admin > Site settings > Web push key.
+  2. Put `firebase-messaging-sw.js` in the site root (next to `index.html`) and paste your `firebaseConfig` values into it. If you use Docker or nginx, make sure the file is copied into the image.
+  3. Set `TRIGGER_REGION` in `functions/.env` to your Firestore database location, then `firebase deploy --only functions,firestore,hosting`.
+  4. Add `https://fcmregistrations.googleapis.com https://fcm.googleapis.com https://firebaseinstallations.googleapis.com` to the CSP `connect-src` in `firebase.json` and `nginx.conf`.
+- Landlords and admins must each tap **Turn on alerts** on their own device to receive push.
+
+## Alert details and house status (added Dec 2026)
+- **Alerts now carry the house.** The in-app alert list shows the house photo, area, type, rent, reference and landmark, the tenant's name, phone and message, and Call / WhatsApp buttons. Admins also see the landlord's name, phone and agency. Push notifications (browser and Cloud Function) include the photo and the same details.
+- **Enquiry cards** (landlord, agent and admin) show a thumbnail and house details. Admin cards also show the landlord's contact.
+- **Status after booking.** Landlords, agents and admins can press **Change status** on a house: *Available*, *Booked* or *Occupied*. Booked and Occupied houses are hidden from search counts and show a tag. On each viewing request, **Update status** sets New, Contacted, Viewing arranged, Booked, Rented or Not proceeding. Choosing Booked marks the house Booked, and Rented marks it Occupied. The tenant sees the new status under My enquiries.
+- Deploy: `firebase deploy --only firestore,hosting` (and `functions` for push).

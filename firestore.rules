@@ -25,7 +25,9 @@ service cloud.firestore {
         && d.area in ['Ruiru','Mwihoko','Mumbi','Githurai 45','Kahawa Sukari','Ruai']
         && txt(d.location, 120) && d.location.size() >= 4
         && txt(d.portfolio, 30) && txt(d.hours, 20)
-        && txt(d.photo, 60000) && d.photo.size() > 0;
+        && txt(d.photo, 60000) && d.photo.size() > 0
+        && (!('agentLic' in d) || txt(d.agentLic, 30)) && (!('office' in d) || txt(d.office, 120))
+        && (!('owners' in d) || d.owners in ['', '1 to 5', '6 to 20', '21 or more']);
     }
 
     match /users/{uid} {
@@ -67,11 +69,13 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isAdmin() || (emailOk() && request.resource.data.landlordId == request.auth.uid
         && getAfter(/databases/$(db)/documents/listings/$(id)).data.landlordId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['landlordId','landlordName','landlordPhoto','phone'])
+        && request.resource.data.keys().hasOnly(['landlordId','landlordName','landlordPhoto','phone','agency'])
         && txt(request.resource.data.landlordName, 60) && txt(request.resource.data.landlordPhoto, 60000)
-        && txt(request.resource.data.phone, 16) && request.resource.data.phone.size() >= 10);
+        && txt(request.resource.data.phone, 16) && request.resource.data.phone.size() >= 10
+        && (!('agency' in request.resource.data) || txt(request.resource.data.agency, 80)));
       allow update: if isAdmin() || (emailOk() && resource.data.landlordId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone','landlordPhoto'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone','landlordPhoto','agency'])
+        && (!('agency' in request.resource.data) || txt(request.resource.data.agency, 80))
         && txt(request.resource.data.phone, 16) && request.resource.data.phone.size() >= 10);
       allow delete: if isAdmin() || resource.data.landlordId == request.auth.uid;
     }
@@ -80,7 +84,7 @@ service cloud.firestore {
     match /lprofile/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow create: if emailOk() && request.auth.uid == uid && me().role in ['landlord','agent']
-        && request.resource.data.keys().hasOnly(['uid','fullName','landlordType','agency','phone','whatsapp','altPhone','area','location','portfolio','hours','photo','idType','idNumber','idHash','consent','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','fullName','landlordType','agency','phone','whatsapp','altPhone','area','location','portfolio','hours','photo','idType','idNumber','idHash','consent','createdAt','agentLic','office','owners','authority'])
         && request.resource.data.uid == uid && request.resource.data.consent == true
         && okProf(request.resource.data)
         && request.resource.data.idType in ['national','passport','alien']
@@ -89,7 +93,7 @@ service cloud.firestore {
         && request.resource.data.idHash is string && request.resource.data.idHash.size() == 64
         && existsAfter(/databases/$(db)/documents/idindex/$(request.resource.data.idHash));
       allow update: if isAdmin() || (emailOk() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['landlordType','agency','phone','whatsapp','altPhone','area','location','portfolio','hours','photo','updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['landlordType','agency','phone','whatsapp','altPhone','area','location','portfolio','hours','photo','updatedAt','agentLic','office','owners'])
         && okProf(request.resource.data));
       allow delete: if isAdmin();
     }

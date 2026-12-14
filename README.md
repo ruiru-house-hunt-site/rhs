@@ -139,8 +139,14 @@ STK push needs a Till or Paybill as the receiver. It cannot send a prompt to a p
 6. In `firebase.json` and `nginx.conf`, add `https://us-central1-YOUR_PROJECT.cloudfunctions.net` to the CSP `connect-src`, or the browser will block the call.
 7. Test in sandbox, then change `MPESA_ENV=production` and use your live keys. Finally tick **M-Pesa prompt is live** in Admin > Billing.
 - For a Till (Buy Goods), `MPESA_SHORTCODE` is the store/head-office number Safaricom gave you and `MPESA_TILL` is the till number. For a Paybill, leave `MPESA_TILL` empty.
-- Add the charges to your Terms and Privacy text before you switch charging on.
+- Add billing, rent and the 16% VAT/excise treatment to your accountant's list, and add the charges to your Terms before you switch charging on.
 - Deploy the rules or the new tabs will fail: `firebase deploy --only firestore,hosting`.
 
 ## Tenant tracking
 Already built: **Admin > Tenants** (activity, satisfaction ratings, security flags). See "Tenant profiles, satisfaction and security" above.
+
+## Agent details and menu change (added Dec 2026)
+- **Agent / caretaker / company profile.** Choosing one of these types in the landlord profile shows extra fields: licence or registration number (optional), how many landlords they act for, office address (optional), and a required declaration that they hold the owners' written authority. The declaration is locked after saving. Admin sees all of it in Admin > Landlords > profile.
+- **Tenants (logged in) see the agency name** next to the agent's name on each listing. The licence number, office and owner count stay admin-only.
+- **Menu.** "Log in / Sign up" was removed from the side menu. Visitors now get **Log in** and **Create account** buttons on the home page. Logged-in users keep Log out in the menu.
+- Deploy the rules: `firebase deploy --only firestore,hosting`.

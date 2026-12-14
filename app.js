@@ -46,14 +46,28 @@ const card=(p,extra)=>`<article class="card glass">${p.images?.[0]?`<img loading
 const extra=()=>`<section class="band steps"><h2>How it works</h2><div class="sg"><div class="glass"><b>1. Search</b><span>Pick your area, house type and budget across Ruiru, Mwihoko, Mumbi, Githurai 45, Kahawa Sukari and Ruai.</span></div><div class="glass"><b>2. Connect</b><span>WhatsApp the landlord or request a viewing straight from the listing.</span></div><div class="glass"><b>3. View, then pay</b><span>Visit the house in person and pay only when you are satisfied. We never collect rent or deposits.</span></div></div></section>
 <section class="band cta"><h2>Own a house or shop to let?</h2><p>List it free and reach tenants searching across Ruiru, Mwihoko, Mumbi, Githurai 45, Kahawa Sukari and Ruai.</p>${btn("go",user&&prof?"panel":"auth","List your property","d")}</section>
 `;
+const MAS=`<svg class="mas" viewBox="0 0 230 262" width="230" role="img" aria-label="Friendly house mascot holding a phone"><ellipse cx="110" cy="252" rx="72" ry="9" fill="#000" opacity=".25"/><rect x="62" y="215" width="30" height="28" rx="8" fill="#0b2a6f"/><rect x="128" y="215" width="30" height="28" rx="8" fill="#0b2a6f"/><ellipse cx="77" cy="245" rx="20" ry="8" fill="#ffb400"/><ellipse cx="143" cy="245" rx="20" ry="8" fill="#ffb400"/><rect x="48" y="96" width="124" height="126" rx="30" fill="#fff4de" stroke="#0b2a6f" stroke-width="5"/><path d="M30 104 110 28l80 76z" fill="#0b2a6f"/><rect x="146" y="36" width="16" height="36" rx="4" fill="#0b2a6f"/><rect x="98" y="62" width="24" height="24" rx="4" fill="#ffb400"/><path d="M110 62v24M98 74h24" stroke="#0b2a6f" stroke-width="3"/><circle cx="86" cy="140" r="17" fill="#fff" stroke="#0b2a6f" stroke-width="5"/><circle cx="134" cy="140" r="17" fill="#fff" stroke="#0b2a6f" stroke-width="5"/><circle cx="89" cy="142" r="8" fill="#0b2a6f"/><circle cx="131" cy="142" r="8" fill="#0b2a6f"/><circle cx="92" cy="139" r="2.5" fill="#fff"/><circle cx="134" cy="139" r="2.5" fill="#fff"/><ellipse cx="66" cy="166" rx="10" ry="6" fill="#ffb3a7" opacity=".7"/><ellipse cx="154" cy="166" rx="10" ry="6" fill="#ffb3a7" opacity=".7"/><path d="M94 170q16 16 32 0z" fill="#0b2a6f"/><path d="M92 222v-28q0-18 18-18t18 18v28z" fill="#ffb400"/><circle cx="121" cy="204" r="3" fill="#0b2a6f"/><path d="M48 160q-26 10-22 38" stroke="#0b2a6f" stroke-width="9" fill="none" stroke-linecap="round"/><circle cx="26" cy="200" r="9" fill="#fff" stroke="#0b2a6f" stroke-width="4"/><g class="wave"><path d="M172 150q30-14 30-50" stroke="#0b2a6f" stroke-width="9" fill="none" stroke-linecap="round"/><g transform="rotate(14 198 78)"><rect x="180" y="26" width="40" height="70" rx="9" fill="#0b2a6f"/><rect x="185" y="33" width="30" height="54" rx="5" fill="#22c55e"/><path d="M192 60l7 8 12-16" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></g></svg>`;
+const CH=[["","🏘️","All"],["bedsitter","🛏️","Bedsitter"],["one_bedroom","🚪","1 bedroom"],["two_bedroom","🏠","2 bedrooms"],["three_bedroom","🏡","3 bedrooms"],["shop","🏪","Shops"]];
+const AE={"Ruiru":"🌆","Mwihoko":"🏘️","Mumbi":"🌳","Githurai 45":"🚌","Kahawa Sukari":"🏙️","Ruai":"🌾"};
+const count=(k,to)=>{const e=document.querySelector(`[data-cn="${k}"]`);if(!e)return;const from=+e.textContent||0,t0=performance.now();const step=t=>{const x=Math.min(1,(t-t0)/900);e.textContent=Math.round(from+(to-from)*x);if(x<1)requestAnimationFrame(step)};requestAnimationFrame(step)};
+function sync(){
+  document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c.dataset.id===F.t));
+  document.querySelectorAll("[data-ac]").forEach(e=>{const n=pub.filter(p=>p.area===e.dataset.ac&&p.availability!=="occupied").length;e.textContent=n+(n===1?" home":" homes")});
+  count("live",pub.filter(p=>p.availability!=="occupied").length);count("ver",pub.filter(p=>p.verified).length);
+}
 function browse(){
-  $("#app").innerHTML=`<section class="hero"><h1>Find your next home</h1><p>Bedsitters, 1–3 bedroom houses and shops in Ruiru, Mwihoko, Mumbi, Githurai 45, Kahawa Sukari and Ruai.</p>
-  <div class="fl glass"><select id="fa">${aopt("All areas")}</select><select id="ft">${opt(TYPES,"All property types")}</select><input id="fm" type="number" min="0" placeholder="Max rent (KSh)"></div></section><div id="res" class="grid"></div>${extra()}`;
+  $("#app").innerHTML=`<section class="hero2"><div><span class="badge">📍 Ruiru · Mwihoko · Mumbi · Githurai 45 · Kahawa Sukari · Ruai</span><h1>Find your next home in Ruiru and nearby.</h1><p>Bedsitters, 1–3 bedroom houses and shops from landlords you can WhatsApp today. No more walking door to door.</p>
+  <div class="sbar"><select id="fa">${aopt("All areas")}</select><select id="ft">${opt(TYPES,"All property types")}</select><input id="fm" type="number" min="0" placeholder="Max rent (KSh)"><button class="go" data-act="scroll">Search homes</button></div>
+  <div class="trust"><span>✔ Verified listings</span><span>✔ Free to list</span><span>✔ Pay only after viewing</span></div></div>${MAS}</section>
+  <div class="chips">${CH.map(c=>`<button class="chip" data-act="cat" data-id="${c[0]}">${c[1]} ${c[2]}</button>`).join("")}</div>
+  <h2 class="sec">Latest homes</h2><div id="res" class="grid"></div>
+  <h2 class="sec">Explore by area</h2><div class="areas">${AREAS.map(a=>`<button class="tile" data-act="area" data-id="${a}"><b>${a}</b><span data-ac="${a}">0 homes</span><i>${AE[a]}</i></button>`).join("")}</div>
+  <div class="sst"><div><b data-cn="live">0</b>live homes</div><div><b>6</b>areas covered</div><div><b data-cn="ver">0</b>verified listings</div><div><b>Free</b>to list and browse</div></div>${extra()}`;
   $("#fa").value=F.a;$("#ft").value=F.t;$("#fm").value=F.m;
   ["fa","ft","fm"].forEach(i=>$("#"+i).oninput=()=>{F={a:$("#fa").value,t:$("#ft").value,m:$("#fm").value};results()});results();
 }
 function results(){
-  const r=$("#res");if(!r)return;
+  const r=$("#res");if(!r)return;sync();
   const l=pub.filter(p=>p.availability!=="occupied"&&(!F.a||p.area===F.a)&&(!F.t||p.type===F.t)&&(!F.m||p.rent<=+F.m)).sort((a,b)=>!!b.featured-!!a.featured);
   r.innerHTML=l.length?l.map(p=>card(p,`<div class="ac">${p.phone?`<a class="btn w" target="_blank" rel="noopener" href="${wa(p.phone,`Hello, I am interested in "${p.title}" (${p.ref}) on Ruiru House Hunt.`)}">WhatsApp</a>`:""}${btn("enq",p.id,"Request viewing","p")}${btn("save",p.id,prof?.saved?.includes(p.id)?"Saved ✓":"Save")}${btn("report",p.id,"🚩 Report")}</div>`)).join(""):`<p class="mut">No houses match yet. Try another area or budget.</p>`;
 }
@@ -102,6 +116,9 @@ function panel(){
 function render(){nav();({browse,auth,safe,panel}[view]||browse)()}
 const up=(c,id,d)=>updateDoc(doc(D,c,id),d);
 const acts={
+  scroll:()=>$("#res")?.scrollIntoView({behavior:"smooth",block:"start"}),
+  cat:id=>{F.t=F.t===id?"":id;$("#ft").value=F.t;results()},
+  area:id=>{F.a=F.a===id?"":id;$("#fa").value=F.a;results();acts.scroll()},
   go:id=>{view=id;sub="";render()},sub:id=>{sub=id;render()},mode:()=>{mode=mode==="login"?"register":"login";render()},out:()=>signOut(A),
   login:async()=>{await signInWithEmailAndPassword(A,val("em"),val("pw"))},
   reset:async()=>{await sendPasswordResetEmail(A,val("em"));toast("Password reset email sent")},
@@ -125,4 +142,5 @@ const acts={
   seen:id=>up("enquiries",id,{status:"contacted"}),ver:id=>up("users",id,{verified:true}),sus:id=>up("users",id,{active:users.find(x=>x.id===id).active===false})
 };
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b)return;if(b.tagName==="A"&&b.dataset.act==="go")e.preventDefault();try{await acts[b.dataset.act]?.(b.dataset.id)}catch(x){toast(x.code?x.code.replace("auth/","").replace(/-/g," "):x.message)}});
+if(supportWhatsApp)document.body.insertAdjacentHTML("beforeend",`<a class="fab" target="_blank" rel="noopener" href="${wa(supportWhatsApp,"Hello Ruiru House Hunt, I need help finding a house.")}" aria-label="Chat on WhatsApp">💬</a>`);
 render();

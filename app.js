@@ -1,0 +1,103 @@
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,setDoc,getDoc,addDoc,updateDoc,deleteDoc,query,where,onSnapshot,serverTimestamp,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getStorage,ref,uploadBytes,getDownloadURL} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import {firebaseConfig} from "./firebase-config.js";
+const app=initializeApp(firebaseConfig),A=getAuth(app),D=getFirestore(app),S=getStorage(app);
+const AREAS=["Ruiru","Mwihoko","Mumbi","Githurai 45","Kahawa Sukari","Ruai"];
+const TYPES={bedsitter:"Bedsitter / single room",one_bedroom:"One bedroom",two_bedroom:"Two bedrooms",three_bedroom:"Three bedrooms",shop:"Rental shop"};
+let user=null,prof=null,view="browse",sub="",mode="login",pub=[],mine=[],enqs=[],users=[],un=[],F={a:"",t:"",m:""};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>"KSh "+Number(n||0).toLocaleString("en-KE");
+const toast=t=>{const e=$("#toast");e.textContent=t;e.className="glass show";setTimeout(()=>e.className="glass",3500)};
+const opt=(o,all)=>(all?`<option value="">${all}</option>`:"")+Object.entries(o).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join("");
+const aopt=all=>(all?`<option value="">${all}</option>`:"")+AREAS.map(a=>`<option>${a}</option>`).join("");
+const btn=(a,id,t,c="")=>`<button class="btn ${c}" data-act="${a}" data-id="${esc(id)}">${t}</button>`;
+const wa=(p,t)=>`https://wa.me/${String(p||"").replace(/\D/g,"").replace(/^0/,"254")}?text=${encodeURIComponent(t)}`;
+const val=id=>$("#"+id)?.value.trim();
+
+onAuthStateChanged(A,async u=>{
+  user=u;
+  if(!u){prof=null;un.forEach(f=>f());un=[];mine=[];enqs=[];users=[];if(view==="panel")view="browse";return render()}
+  const s=await getDoc(doc(D,"users",u.uid));
+  if(s.exists())prof={id:u.uid,...s.data()};
+  if(prof?.active===false){toast("This account is suspended. Contact support.");return signOut(A)}
+  if(prof){listen();if(view==="auth"){view="panel";sub=""}}
+  render();
+});
+onSnapshot(query(collection(D,"listings"),where("status","==","approved")),s=>{pub=s.docs.map(d=>({id:d.id,...d.data()}));if(view==="browse")results()},e=>toast("Could not load listings: "+e.code));
+
+function listen(){
+  un.forEach(f=>f());un=[];
+  const L=(q,f)=>un.push(onSnapshot(q,s=>{f(s.docs.map(d=>({id:d.id,...d.data()})));if(view==="panel"&&sub!=="add")render()},e=>console.error(e)));
+  const C=n=>collection(D,n),r=prof.role,me=user.uid;
+  if(r==="admin"){L(C("listings"),x=>mine=x);L(C("enquiries"),x=>enqs=x);L(C("users"),x=>users=x)}
+  else if(r==="tenant")L(query(C("enquiries"),where("tenantId","==",me)),x=>enqs=x);
+  else{L(query(C("listings"),where("landlordId","==",me)),x=>mine=x);L(query(C("enquiries"),where("landlordId","==",me)),x=>enqs=x)}
+}
+function nav(){
+  const b=(a,id,t)=>`<button class="pill ${view===id?"on":""}" data-act="go" data-id="${id}">${t}</button>`;
+  $("#nav").innerHTML=b("go","browse","Find a house")+b("go","safe","Safety tips")+(user&&prof?b("go","panel",{admin:"Admin panel",tenant:"My account"}[prof.role]||"Landlord panel")+btn("out","","Log out"):b("go","auth","Log in / Sign up"));
+}
+const card=(p,extra)=>`<article class="card glass">${p.images?.[0]?`<img loading="lazy" src="${esc(p.images[0])}" alt="${esc(p.title)}">`:`<div class="ph">🏠</div>`}<div class="cb"><h3>${esc(p.title)}</h3><div class="rent">${money(p.rent)}<small>/month</small></div>
+<div><span class="tag">${esc(p.area)}</span><span class="tag">${esc(TYPES[p.type]||p.type)}</span>${p.verified?'<span class="tag ok">Verified</span>':""}${p.featured?'<span class="tag ft">Featured</span>':""}${p.water?'<span class="tag">Water</span>':""}${p.parking?'<span class="tag">Parking</span>':""}${p.availability==="occupied"?'<span class="tag">Occupied</span>':""}</div>
+<p>${esc(p.desc)}</p>${extra||""}</div></article>`;
+function browse(){
+  $("#app").innerHTML=`<section class="hero glass"><h1>Find your next home</h1><p>Bedsitters, 1–3 bedroom houses and shops in Ruiru, Mwihoko, Mumbi, Githurai 45, Kahawa Sukari and Ruai.</p>
+  <div class="fl"><select id="fa">${aopt("All areas")}</select><select id="ft">${opt(TYPES,"All property types")}</select><input id="fm" type="number" min="0" placeholder="Max rent (KSh)"></div></section><div id="res" class="grid"></div>`;
+  $("#fa").value=F.a;$("#ft").value=F.t;$("#fm").value=F.m;
+  ["fa","ft","fm"].forEach(i=>$("#"+i).oninput=()=>{F={a:$("#fa").value,t:$("#ft").value,m:$("#fm").value};results()});results();
+}
+function results(){
+  const r=$("#res");if(!r)return;
+  const l=pub.filter(p=>p.availability!=="occupied"&&(!F.a||p.area===F.a)&&(!F.t||p.type===F.t)&&(!F.m||p.rent<=+F.m)).sort((a,b)=>!!b.featured-!!a.featured);
+  r.innerHTML=l.length?l.map(p=>card(p,`<div class="ac">${p.phone?`<a class="btn w" target="_blank" rel="noopener" href="${wa(p.phone,`Hello, I am interested in "${p.title}" (${p.ref}) on Ruiru House Hunt.`)}">WhatsApp</a>`:""}${btn("enq",p.id,"Request viewing","p")}${btn("save",p.id,prof?.saved?.includes(p.id)?"Saved ✓":"Save")}</div>`)).join(""):`<p class="mut">No houses match yet. Try another area or budget.</p>`;
+}
+function auth(){
+  const reg=mode==="register";
+  $("#app").innerHTML=`<section class="form glass"><h2>${reg?"Create your account":"Welcome back"}</h2>
+  ${reg?`<input id="fn" placeholder="Full name"><input id="ph" placeholder="Phone (07XX XXX XXX)"><select id="rl"><option value="tenant">I am looking for a house or shop</option><option value="landlord">I am a landlord</option><option value="agent">I am a property agent</option></select>`:""}
+  <input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (6+ characters)">
+  ${btn(reg?"reg":"login","",reg?"Create account":"Log in","p")}${btn("mode","",reg?"I already have an account":"Create a new account")}${reg?"":btn("reset","","Forgot password")}</section>`;
+}
+function safe(){$("#app").innerHTML=`<section class="form wide glass"><h2>Rental safety tips</h2><ul><li>Never pay a deposit or rent before you have seen the house and met the landlord or caretaker.</li><li>Confirm that the person showing the house owns it or has written authority.</li><li>Ruiru House Hunt never collects rent or deposits. Report anyone who claims otherwise.</li><li>Compare listing photos with the real house, and ask for a written tenancy agreement and receipts.</li><li>Verified means we phoned the landlord or agent and checked the property.</li></ul></section>`}
+function panel(){
+  const r=prof.role,T={tenant:[["saved","Saved houses"],["enq","My enquiries"]],landlord:[["mine","My listings"],["add","Add listing"],["enq","Enquiries"]],admin:[["pending","Awaiting approval"],["all","All listings"],["users","Users"],["enq","Enquiries"]]};T.agent=T.landlord;
+  sub=T[r].some(t=>t[0]===sub)?sub:T[r][0][0];
+  const st=(n,l)=>`<div class="stat glass"><b>${n}</b><span>${l}</span></div>`,pend=mine.filter(p=>p.status==="pending").length;
+  const stats=r==="admin"?st(pend,"Awaiting approval")+st(mine.filter(p=>p.status==="approved").length,"Live")+st(users.length,"Users")+st(enqs.length,"Enquiries"):r==="tenant"?st(enqs.length,"Enquiries sent")+st(prof.saved?.length||0,"Saved"):st(mine.length,"Listings")+st(mine.filter(p=>p.status==="approved").length,"Live")+st(enqs.length,"Enquiries");
+  const rw=(l,a)=>`<div class="rw glass"><div>${l}</div><div class="ac">${a}</div></div>`,grid=a=>`<div class="grid">${a||'<p class="mut">Nothing here yet.</p>'}</div>`;
+  const own=p=>card(p,`<div class="mut">${esc(p.status)} · ${esc(p.availability)} · ${esc(p.ref)}</div><div class="ac">${btn("occ",p.id,p.availability==="occupied"?"Mark available":"Mark occupied")}${btn("del",p.id,"Delete","d")}</div>`);
+  const adm=p=>card(p,`<div class="mut">${esc(p.landlordName)} · ${esc(p.phone)} · ${esc(p.status)}</div><div class="ac">${p.status!=="approved"?btn("apr",p.id,"Approve + verify","p"):btn("ft",p.id,p.featured?"Unfeature":"Feature")}${p.status==="pending"?btn("rej",p.id,"Reject"):""}${btn("del",p.id,"Delete","d")}</div>`);
+  const enq=e=>rw(`<b>${esc(e.propertyTitle)}</b><br>${esc(r==="tenant"?"Status: "+e.status:e.tenantName+" · "+e.tenantPhone)}<br><span class="mut">${esc(e.message)}</span>`,r==="tenant"?"":(e.status==="new"?btn("seen",e.id,"Mark contacted","p"):'<span class="tag ok">Contacted</span>'));
+  const usr=u=>rw(`<b>${esc(u.fullName)}</b> · ${esc(u.role)}<br><span class="mut">${esc(u.email)} · ${esc(u.phone)}</span>`,(u.role==="admin"?"":(u.verified?'<span class="tag ok">Verified</span>':btn("ver",u.id,"Verify","p"))+btn("sus",u.id,u.active===false?"Reactivate":"Suspend","d")));
+  const body={saved:()=>grid(pub.filter(p=>prof.saved?.includes(p.id)).map(p=>card(p,`<div class="ac">${p.phone?`<a class="btn w" target="_blank" rel="noopener" href="${wa(p.phone,"Hello, I am interested in "+p.title)}">WhatsApp</a>`:""}${btn("save",p.id,"Remove")}</div>`)).join("")),
+    enq:()=>enqs.map(enq).join("")||'<p class="mut">No enquiries yet.</p>',mine:()=>grid(mine.map(own).join("")),pending:()=>grid(mine.filter(p=>p.status==="pending").map(adm).join("")),all:()=>grid(mine.map(adm).join("")),users:()=>users.map(usr).join(""),
+    add:()=>`<section class="form wide glass"><h2>Add a listing</h2><p class="mut">An administrator verifies every listing before it goes live.</p><input id="t" placeholder="Title, e.g. Modern bedsitter near stage"><select id="a">${aopt()}</select><select id="ty">${opt(TYPES)}</select><input id="r" type="number" min="1" placeholder="Monthly rent (KSh)"><input id="p" value="${esc(prof.phone)}" placeholder="WhatsApp number"><textarea id="d" rows="3" placeholder="Water, electricity, security, nearest landmark, availability date"></textarea><label><input id="w" type="checkbox" style="width:auto"> Water available</label><label><input id="k" type="checkbox" style="width:auto"> Parking available</label><label class="mut">Photos (up to 4, 3 MB each)<input id="im" type="file" accept="image/*" multiple></label><label class="mut"><input id="ok" type="checkbox" style="width:auto"> I own this property or have written authority, and I consent to publishing these contact details.</label>${btn("add","","Submit for approval","p")}</section>`}[sub]();
+  $("#app").innerHTML=`<h2>${{admin:"Admin panel",tenant:"My account",landlord:"Landlord panel",agent:"Agent panel"}[r]} · ${esc(prof.fullName)}${prof.verified?' <span class="tag ok">Verified</span>':""}</h2><div class="stats">${stats}</div><div class="tabs">${T[r].map(t=>`<button class="pill ${sub===t[0]?"on":""}" data-act="sub" data-id="${t[0]}">${t[1]}</button>`).join("")}</div>${body}`;
+}
+function render(){nav();({browse,auth,safe,panel}[view]||browse)()}
+const up=(c,id,d)=>updateDoc(doc(D,c,id),d);
+const acts={
+  go:id=>{view=id;sub="";render()},sub:id=>{sub=id;render()},mode:()=>{mode=mode==="login"?"register":"login";render()},out:()=>signOut(A),
+  login:async()=>{await signInWithEmailAndPassword(A,val("em"),val("pw"))},
+  reset:async()=>{await sendPasswordResetEmail(A,val("em"));toast("Password reset email sent")},
+  reg:async()=>{const d={fullName:val("fn"),phone:val("ph"),email:val("em"),role:val("rl"),verified:false,active:true,saved:[],createdAt:serverTimestamp()};
+    if(!d.fullName||!d.phone)return toast("Enter your name and phone");
+    const c=await createUserWithEmailAndPassword(A,d.email,val("pw"));await setDoc(doc(D,"users",c.user.uid),d);prof={id:c.user.uid,...d};listen();view="panel";sub="";render()},
+  save:async id=>{if(!user||!prof){view="auth";return render()}const on=prof.saved?.includes(id);await up("users",user.uid,{saved:on?arrayRemove(id):arrayUnion(id)});prof.saved=on?prof.saved.filter(x=>x!==id):[...(prof.saved||[]),id];view==="browse"?results():render()},
+  enq:async id=>{if(!user||!prof){toast("Log in to request a viewing");view="auth";return render()}
+    const p=pub.find(x=>x.id===id),m=prompt("Message to the landlord","I would like to view this house.");if(!m)return;
+    await addDoc(collection(D,"enquiries"),{propertyId:id,propertyTitle:p.title,landlordId:p.landlordId,tenantId:user.uid,tenantName:prof.fullName,tenantPhone:prof.phone,message:m.slice(0,500),status:"new",createdAt:serverTimestamp()});toast("Viewing request sent")},
+  add:async()=>{const p={title:val("t"),area:val("a"),type:val("ty"),rent:+val("r"),phone:val("p"),desc:val("d"),water:$("#w").checked,parking:$("#k").checked};
+    if(!p.title||!(p.rent>0)||!p.phone||!$("#ok").checked)return toast("Fill in title, rent, phone and tick the consent box");
+    const images=[];for(const f of [...$("#im").files].slice(0,4)){try{if(f.size>3e6)throw 0;const r=ref(S,`listings/${user.uid}/${Date.now()}-${f.name.replace(/[^\w.]/g,"_")}`);await uploadBytes(r,f);images.push(await getDownloadURL(r))}catch{toast("A photo could not be uploaded")}}
+    await addDoc(collection(D,"listings"),{...p,images,ref:"RH-"+Math.random().toString(36).slice(2,7).toUpperCase(),landlordId:user.uid,landlordName:prof.fullName,status:"pending",availability:"available",verified:false,featured:false,createdAt:serverTimestamp()});toast("Submitted for approval");sub="mine";render()},
+  occ:id=>up("listings",id,{availability:mine.find(x=>x.id===id).availability==="occupied"?"available":"occupied"}),
+  del:id=>confirm("Delete this listing?")&&deleteDoc(doc(D,"listings",id)),
+  apr:id=>up("listings",id,{status:"approved",verified:true}),rej:id=>up("listings",id,{status:"rejected"}),ft:id=>up("listings",id,{featured:!mine.find(x=>x.id===id).featured}),
+  seen:id=>up("enquiries",id,{status:"contacted"}),ver:id=>up("users",id,{verified:true}),sus:id=>up("users",id,{active:users.find(x=>x.id===id).active===false})
+};
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b)return;if(b.tagName==="A"&&b.dataset.act==="go")e.preventDefault();try{await acts[b.dataset.act]?.(b.dataset.id)}catch(x){toast(x.code?x.code.replace("auth/","").replace(/-/g," "):x.message)}});
+render();

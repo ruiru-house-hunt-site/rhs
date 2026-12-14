@@ -1,0 +1,8 @@
+services:
+  web:
+    build: .
+    image: ruiru-house-hunt:latest
+    container_name: ruiru-house-hunt
+    ports:
+      - "8080:80"
+    restart: unless-stopped

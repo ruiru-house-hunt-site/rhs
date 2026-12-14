@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && me().role == 'admin'; }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // People may only sign up as tenant, landlord or agent. Admin is set manually in the console.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role in ['tenant','landlord','agent']
+        && request.resource.data.verified == false && request.resource.data.active == true;
+      allow update: if isAdmin() || (request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saved','fullName','phone']));
+    }
+    match /listings/{id} {
+      allow read: if resource.data.status == 'approved' || (signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin()));
+      allow create: if signedIn() && request.resource.data.landlordId == request.auth.uid
+        && request.resource.data.status == 'pending' && request.resource.data.verified == false
+        && request.resource.data.featured == false
+        && me().role in ['landlord','agent'] && me().active == true;
+      allow update: if isAdmin() || (signedIn() && resource.data.landlordId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability','title','rent','desc','phone','water','parking','images']));
+      allow delete: if signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin());
+    }
+    match /enquiries/{id} {
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid && request.resource.data.status == 'new';
+      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.landlordId == request.auth.uid || isAdmin());
+      allow update: if signedIn() && (resource.data.landlordId == request.auth.uid || isAdmin());
+    }
+  }
+}

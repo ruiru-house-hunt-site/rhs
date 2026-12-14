@@ -13,7 +13,7 @@ service cloud.firestore {
         && d.area in ['Ruiru','Mwihoko','Mumbi','Githurai 45','Kahawa Sukari','Ruai']
         && d.type in ['bedsitter','one_bedroom','two_bedroom','three_bedroom','shop']
         && d.rent is number && d.rent >= 500 && d.rent <= 1000000
-        && txt(d.phone, 16) && d.images is list && d.images.size() <= 4
+        && (!('phone' in d) || txt(d.phone, 16)) && d.images is list && d.images.size() <= 4
         && (!('landmark' in d) || txt(d.landmark, 80))
         && (!('landlordPhoto' in d) || txt(d.landlordPhoto, 60000))
         && (!('landlordType' in d) || d.landlordType in ['owner','agent','caretaker','company'])
@@ -45,6 +45,7 @@ service cloud.firestore {
     match /listings/{id} {
       allow read: if resource.data.status == 'approved' || owns(resource.data) || isAdmin();
       allow create: if emailOk() && owns(request.resource.data) && okListing(request.resource.data)
+        && !('phone' in request.resource.data) && !('landlordName' in request.resource.data) && !('landlordPhoto' in request.resource.data)
         && request.resource.data.status == 'pending' && request.resource.data.verified == false
         && request.resource.data.featured == false && request.resource.data.landlordVerified == false
         && me().role in ['landlord','agent'] && me().active == true
@@ -53,9 +54,25 @@ service cloud.firestore {
       allow update: if isAdmin() || (owns(resource.data) && (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability'])
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmedAt']) && request.resource.data.confirmedAt == request.time)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','area','type','rent','desc','phone','water','parking','landmark','images','status','lat','lng'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','area','type','rent','desc','water','parking','landmark','images','status','lat','lng'])
               && request.resource.data.status == 'pending' && okListing(request.resource.data))));
       allow delete: if owns(resource.data) || isAdmin();
+    }
+
+    // Landlord name, photo and phone for a listing: readable only by signed-in users (id = listing id).
+    match /contacts/{id} {
+      function lst() { return get(/databases/$(db)/documents/listings/$(id)).data; }
+      allow get: if signedIn() && (lst().status == 'approved' || lst().landlordId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (emailOk() && request.resource.data.landlordId == request.auth.uid
+        && getAfter(/databases/$(db)/documents/listings/$(id)).data.landlordId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['landlordId','landlordName','landlordPhoto','phone'])
+        && txt(request.resource.data.landlordName, 60) && txt(request.resource.data.landlordPhoto, 60000)
+        && txt(request.resource.data.phone, 16) && request.resource.data.phone.size() >= 10);
+      allow update: if isAdmin() || (emailOk() && resource.data.landlordId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone','landlordPhoto'])
+        && txt(request.resource.data.phone, 16) && request.resource.data.phone.size() >= 10);
+      allow delete: if isAdmin() || resource.data.landlordId == request.auth.uid;
     }
 
     // Landlord profile: private ID details. Owner and admin only. ID number and name are locked after creation.
@@ -136,6 +153,65 @@ service cloud.firestore {
     // Manual M-Pesa featured-ad records, and site settings
     match /payments/{id} { allow read, create: if isAdmin(); }
     match /settings/{id} { allow read: if true; allow write: if isAdmin(); }
+
+    // Complaints board: tenants complain to a landlord (only after enquiring on their listing) or to the company.
+    match /complaints/{cid} {
+      function cmpOk(d) {
+        return d.keys().hasOnly(['tenantId','tenantName','tenantPhone','target','landlordId','propertyId','propertyTitle','category','message','status','lastBy','createdAt','updatedAt'])
+          && d.tenantId == request.auth.uid && d.status == 'open' && d.lastBy == 'tenant'
+          && d.createdAt == request.time && d.updatedAt == request.time
+          && txt(d.message, 600) && d.message.size() >= 10 && txt(d.propertyTitle, 80)
+          && txt(d.tenantName, 60) && txt(d.tenantPhone, 16)
+          && d.tenantName == me().fullName && d.tenantPhone == me().phone;
+      }
+      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || isAdmin()
+        || (resource.data.target == 'landlord' && resource.data.landlordId == request.auth.uid));
+      allow create: if emailOk() && me().role == 'tenant' && me().active == true && cmpOk(request.resource.data)
+        && ((request.resource.data.target == 'landlord'
+              && request.resource.data.category in ['fraud','fake','unreach','harass','evict','dispute','cond','other']
+              && cid == request.resource.data.propertyId + '_' + request.auth.uid
+              && exists(/databases/$(db)/documents/enquiries/$(cid))
+              && get(/databases/$(db)/documents/listings/$(request.resource.data.propertyId)).data.landlordId == request.resource.data.landlordId)
+          || (request.resource.data.target == 'company'
+              && request.resource.data.category in ['site','report','privacy','other']
+              && request.resource.data.landlordId == '' && request.resource.data.propertyId == ''
+              && cid.matches(request.auth.uid + '_c_.*')));
+      // Admin can change anything. The tenant can resolve or reopen; the landlord can only mark that they replied.
+      allow update: if isAdmin() || (signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','lastBy','updatedAt','csat'])
+        && request.resource.data.updatedAt == request.time
+        && ((resource.data.tenantId == request.auth.uid && resource.data.status in ['open','in_progress','resolved']
+              && request.resource.data.status in ['open','resolved'] && request.resource.data.lastBy == 'tenant'
+              && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['csat'])
+                  || (request.resource.data.csat is int && request.resource.data.csat >= 1 && request.resource.data.csat <= 5 && request.resource.data.status == 'resolved')))
+          || (resource.data.target == 'landlord' && resource.data.landlordId == request.auth.uid
+              && resource.data.status in ['open','in_progress']
+              && request.resource.data.status == 'in_progress' && request.resource.data.lastBy == 'landlord'
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['csat']))));
+      allow delete: if isAdmin();
+
+      match /msgs/{mid} {
+        function par() { return get(/databases/$(db)/documents/complaints/$(cid)).data; }
+        allow read: if signedIn() && (par().tenantId == request.auth.uid || isAdmin()
+          || (par().target == 'landlord' && par().landlordId == request.auth.uid));
+        allow create: if emailOk() && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['authorId','authorRole','authorName','text','at'])
+          && txt(request.resource.data.text, 600) && request.resource.data.text.size() >= 1
+          && txt(request.resource.data.authorName, 60) && request.resource.data.at == request.time
+          && ((request.resource.data.authorRole == 'tenant' && par().tenantId == request.auth.uid)
+            || (request.resource.data.authorRole == 'admin' && isAdmin())
+            || (request.resource.data.authorRole == 'landlord' && par().target == 'landlord' && par().landlordId == request.auth.uid
+                && par().status in ['open','in_progress']));
+      }
+    }
+
+    // Cases: admin only. Evidence is never deleted. The police station, OB number and timeline live here.
+    match /cases/{id} {
+      allow read, update: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.adminId == request.auth.uid
+        && request.resource.data.landlordId is string && txt(request.resource.data.summary, 1000);
+      allow delete: if false;
+    }
 
     // Admin action log
     match /audit/{id} {

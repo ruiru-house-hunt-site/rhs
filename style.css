@@ -201,3 +201,37 @@ dialog.dlg::backdrop{background:rgba(10,28,58,.55)}dialog.dlg form{display:grid;
 
 input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--nv);flex:none}
 label:has(>input[type=checkbox]:only-of-type){display:flex;gap:10px;align-items:center;cursor:pointer}
+
+/* Complaints board, landlord profiles, case file (added Dec 2026) */
+.tag.bad{background:#fbe4e4;color:#9b1c1c}
+.fg2{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.thr{display:grid;gap:10px;margin:16px 0}
+.tm{max-width:640px;padding:12px 16px;border-radius:12px;background:#fff;border:1px solid var(--line);overflow-wrap:anywhere}
+.tm small{color:var(--mut)}
+.tm p{margin:6px 0 0;white-space:pre-wrap}
+.tm.t{background:#f8f7f3}
+.tm.l{background:#eef3fa;border-color:#d3def0}
+.tm.a{background:#f5ead2;border-color:#e6d3a3}
+.tm.me{margin-left:auto}
+#tform textarea{width:100%;margin-bottom:8px}
+.tlst{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
+.tlst li{padding:10px 14px;background:#f8f7f3;border-radius:8px;font-size:.9rem;overflow-wrap:anywhere}
+.cf{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:28px;margin-top:14px;color:#000}
+.cf h2{margin:0 0 6px}
+.cf h3{margin:22px 0 8px;font-size:1.05rem;border-bottom:1px solid var(--line);padding-bottom:4px}
+.cfc{font-weight:700;font-size:.85rem}
+.cf .ct{width:100%;border-collapse:collapse;font-size:.9rem}
+.cf .ct th,.cf .ct td{border:1px solid #cfd6e2;padding:6px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.cf .ct th{background:#f2f5fa;width:34%}
+.cf table:has(tr:first-child th+th) th{width:auto}
+.cfp{width:110px;height:110px;object-fit:cover;border-radius:8px;float:right;margin:0 0 8px 12px;border:1px solid #cfd6e2}
+.cf .sig{margin-top:30px}
+@media print{
+  .top,.foot,.side,.fab,#toast,#net,#notice,#scrim,#drawer,.noprint,.dh,.stats,.warn{display:none!important}
+  body{background:#fff}
+  .dash{display:block!important;margin:0}
+  .cf{border:0;padding:0;margin:0}
+  .cf h3{break-after:avoid}
+  .cf p,.cf tr{break-inside:avoid}
+}
+.lockrow{display:flex;gap:8px;align-items:center;color:var(--mut)}

@@ -108,3 +108,39 @@ In Google Cloud Console > APIs & Services > Credentials, restrict the browser ke
 - **Security flags (automatic).** 10+ enquiries in 24 hours, 5+ reports filed, 3+ open complaints, or a suspended account. One flag shows Watch; two or more show Review.
 - Only admins can see this. The Privacy notice now says activity is used to measure satisfaction and keep the platform safe.
 - Deploy: `firebase deploy --only firestore,hosting`.
+
+## Multiple photos per listing (added Dec 2026)
+- Landlords add up to **10 photos** per listing (bedroom, kitchen, bathroom, compound, outside). A preview grid shows every photo with **Make cover** and **remove** buttons; the first photo is the cover. Editing a listing shows its current photos the same way.
+- Tenants see a **"N photos"** badge on the card. Tapping the photo opens a full-screen gallery with arrows, thumbnails and keyboard keys.
+- At least one photo is required. If Firebase Storage is off, only 4 new photos fit (they are stored inside the listing); with Storage on, the limit is 10.
+- Deploy the rules (the image limit moved from 4 to 10): `firebase deploy --only firestore,hosting`.
+
+## Billing, charges and M-Pesa (added Dec 2026)
+**Admin > Billing & charges** controls everything. Nothing is charged until you switch it on.
+- **Master switch.** While OFF, nobody is charged and no listing is hidden for payment.
+- **Default charges.** Listing fee and how many days it keeps a listing live, featured fee and days, free trial for new landlords, free listings per landlord, and your Till number.
+- **New landlord detection.** Every landlord or agent with no billing record shows under *New landlords to set up* (also in the bell count and dashboard). Press **Start billing** (free trial, then charging), **Free / exempt**, or **Start billing for all** to enrol everyone at once.
+- **Per landlord:** **Activate charging**, **Deactivate charging**, **Edit charge** (custom fee, trial days, note), **Remove exemption**, **Record payment** (for cash or till payments you verified yourself).
+- **How a listing is gated.** When you approve a listing of a charged landlord it gets `paidUntil`: the trial end date, or 0 (hidden until paid). Tenants only see a listing while `paidUntil` is in the future. Paying extends `paidUntil` by the days you set. Deactivating charging removes `paidUntil`, so the landlord's listings go live free again. Landlords cannot change `paidUntil` (rules block it).
+- **Landlord > Billing.** Shows their fee, trial end, each listing's paid-until date, **Pay** and **Feature** buttons, and recent payments.
+
+### Two ways to pay
+1. **M-Pesa prompt (STK push, Daraja).** The landlord enters their Safaricom number and gets a PIN prompt. The price is worked out on the server, a secret token protects the callback, and each attempt is stored once, so a repeated callback cannot extend a listing twice. Needs Cloud Functions (Blaze plan).
+2. **Till code (works today, free plan).** The landlord pays to your Till, types the M-Pesa code, and you press **Approve** under *Manual payment codes* after checking it in your till statement. A code can only be submitted once (the code is the document id).
+
+STK push needs a Till or Paybill as the receiver. It cannot send a prompt to a personal phone number. If you only have a personal number, use the till-code method (or Send Money) and record the payment with **Record payment**.
+
+### Set up Daraja (when you have your keys)
+1. developer.safaricom.co.ke > My Apps > create an app with **Lipa na M-Pesa Sandbox** (Production after Go Live).
+2. In `firebase.json` add: `"functions": [{ "source": "functions", "codebase": "default" }]`
+3. `cd functions && npm install`, then copy `.env.example` to `.env` and fill the shortcode, your Till and the callback URL.
+4. Store the secrets (never in app.js): `firebase functions:secrets:set MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_PASSKEY`, `MPESA_CALLBACK_TOKEN` (any long random text).
+5. `firebase deploy --only functions,firestore`. Copy the `mpesaCallback` URL into `MPESA_CALLBACK_URL` and deploy again.
+6. In `firebase.json` and `nginx.conf`, add `https://us-central1-YOUR_PROJECT.cloudfunctions.net` to the CSP `connect-src`, or the browser will block the call.
+7. Test in sandbox, then change `MPESA_ENV=production` and use your live keys. Finally tick **M-Pesa prompt is live** in Admin > Billing.
+- For a Till (Buy Goods), `MPESA_SHORTCODE` is the store/head-office number Safaricom gave you and `MPESA_TILL` is the till number. For a Paybill, leave `MPESA_TILL` empty.
+- Add the charges to your Terms and Privacy text before you switch charging on.
+- Deploy the rules or the new tabs will fail: `firebase deploy --only firestore,hosting`.
+
+## Tenant tracking
+Already built: **Admin > Tenants** (activity, satisfaction ratings, security flags). See "Tenant profiles, satisfaction and security" above.

@@ -235,3 +235,22 @@ label:has(>input[type=checkbox]:only-of-type){display:flex;gap:10px;align-items:
   .cf p,.cf tr{break-inside:avoid}
 }
 .lockrow{display:flex;gap:8px;align-items:center;color:var(--mut)}
+
+/* Photo gallery and photo manager */
+.cimg{position:relative;display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;font:inherit}
+.pcount{position:absolute;right:10px;bottom:10px;background:rgba(10,28,58,.85);color:#fff;font-size:.74rem;font-weight:600;padding:4px 10px;border-radius:999px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;margin:8px 0}
+.pth{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.pth img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.pth .rm{position:absolute;top:4px;right:4px;width:28px;height:28px;min-height:0;padding:0;border-radius:50%;border:0;background:rgba(10,28,58,.88);color:#fff;font-size:1.1rem;line-height:1;cursor:pointer}
+.pth .mk,.pth .cv{display:block;width:100%;min-height:0;font-size:.72rem;font-weight:600;padding:7px 4px;border:0;border-top:1px solid var(--line);background:#f7f5f0;color:var(--nv);cursor:pointer;text-align:center}
+.pth .cv{background:#f5ead2;color:#80601f;cursor:default}
+dialog.gal{width:min(94vw,920px);padding:14px;position:relative}
+.gal .gmain{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:6px}
+.gal .gmain img{width:100%;max-height:62vh;object-fit:contain;background:#0a1c3a;border-radius:8px}
+.gal .gn{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:1.6rem;line-height:1;cursor:pointer}
+.gal .gx{position:absolute;top:8px;right:8px;z-index:2;width:36px;height:36px;min-height:0;padding:0;border-radius:50%;border:0;background:rgba(10,28,58,.88);color:#fff;font-size:1.3rem;cursor:pointer}
+.gth{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:4px}
+.gth img{flex:none;width:64px;height:48px;object-fit:cover;border-radius:6px;opacity:.6;cursor:pointer;border:2px solid transparent}
+.gth img.on{opacity:1;border-color:var(--gold)}
+@media(max-width:600px){.gal .gmain{grid-template-columns:36px minmax(0,1fr) 36px}.gal .gn{width:36px;height:36px}}

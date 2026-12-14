@@ -75,3 +75,12 @@ In Google Cloud Console > APIs & Services > Credentials, restrict the browser ke
 - Existing listings and landlords: open Admin > Users and press Verify to set the badge on their listings.
 - Docker image now runs as non-root nginx on port 8080 with a read-only filesystem.
 - Do next: enable Firebase **App Check**, set an Auth **password policy** and **email enumeration protection**, restrict the API key by referrer, register with the ODPC, have a lawyer review Terms and Privacy.
+
+## Landlord profiles, pinned locations and sync (added Dec 2026)
+- **Landlord profile gate.** Landlords and agents must complete a profile before the panel opens: photo, full name as on ID, ID type and number, phone, WhatsApp, area, location, landlord type, agency, properties managed, two declarations. Stored in `lprofile/{uid}` (owner and admin read only). Name and ID are locked afterwards; the rest is editable under **My profile**.
+- **One ID, one account.** `idindex/{sha256(idType:idNumber)}` is created in the same batch as the profile, so a second account cannot reuse an ID. Admins see the ID number, photo and details next to the documents in Admin > Verification.
+- **Tenants see:** the landlord's name, photo, type and Verified badge on every listing. The ID number is never public.
+- **Pinned location.** Landlords pin a listing with "Use my current location" (needs HTTPS and the Permissions-Policy `geolocation=(self)` already set in `firebase.json` and `nginx.conf`) or by pasting a Google Maps link or coordinates. Coordinates must fall inside Kenya. Listings with a pin show a **Pinned** badge and the Map button opens that exact point.
+- **Sync and speed.** Firestore offline cache with multi-tab sync, live profile and verification status across devices, offline banner, skeleton loading, debounced search, "Show more" paging, async images, no-cache for html/js/css and 30-day cache for images.
+- **Deploy the rules or saving will fail:** `firebase deploy` (or `firebase deploy --only firestore,hosting`).
+- Existing landlords will be asked to complete the profile the next time they open their panel. Their existing listings keep working.

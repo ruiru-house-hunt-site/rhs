@@ -8,13 +8,24 @@ service cloud.firestore {
     function owns(d) { return signedIn() && d.landlordId == request.auth.uid; }
     function txt(v, n) { return v is string && v.size() <= n; }
     function okListing(d) {
-      return d.keys().hasOnly(['title','area','type','rent','phone','desc','water','parking','images','ref','landlordId','landlordName','status','availability','verified','landlordVerified','featured','createdAt','landmark','confirmedAt','featuredUntil'])
+      return d.keys().hasOnly(['title','area','type','rent','phone','desc','water','parking','images','ref','landlordId','landlordName','status','availability','verified','landlordVerified','featured','createdAt','landmark','confirmedAt','featuredUntil','landlordPhoto','landlordType','lat','lng'])
         && txt(d.title, 80) && d.title.size() > 2 && txt(d.desc, 600)
         && d.area in ['Ruiru','Mwihoko','Mumbi','Githurai 45','Kahawa Sukari','Ruai']
         && d.type in ['bedsitter','one_bedroom','two_bedroom','three_bedroom','shop']
         && d.rent is number && d.rent >= 500 && d.rent <= 1000000
         && txt(d.phone, 16) && d.images is list && d.images.size() <= 4
-        && (!('landmark' in d) || txt(d.landmark, 80));
+        && (!('landmark' in d) || txt(d.landmark, 80))
+        && (!('landlordPhoto' in d) || txt(d.landlordPhoto, 60000))
+        && (!('landlordType' in d) || d.landlordType in ['owner','agent','caretaker','company'])
+        && (!('lat' in d) || (d.lat is number && d.lng is number && d.lat >= -5 && d.lat <= 5.5 && d.lng >= 33.5 && d.lng <= 42));
+    }
+    function okProf(d) {
+      return d.landlordType in ['owner','agent','caretaker','company']
+        && txt(d.agency, 80) && txt(d.phone, 16) && d.phone.size() >= 10 && txt(d.whatsapp, 16) && txt(d.altPhone, 16)
+        && d.area in ['Ruiru','Mwihoko','Mumbi','Githurai 45','Kahawa Sukari','Ruai']
+        && txt(d.location, 120) && d.location.size() >= 4
+        && txt(d.portfolio, 30) && txt(d.hours, 20)
+        && txt(d.photo, 60000) && d.photo.size() > 0;
     }
 
     match /users/{uid} {
@@ -36,14 +47,42 @@ service cloud.firestore {
       allow create: if emailOk() && owns(request.resource.data) && okListing(request.resource.data)
         && request.resource.data.status == 'pending' && request.resource.data.verified == false
         && request.resource.data.featured == false && request.resource.data.landlordVerified == false
-        && me().role in ['landlord','agent'] && me().active == true;
+        && me().role in ['landlord','agent'] && me().active == true
+        && exists(/databases/$(db)/documents/lprofile/$(request.auth.uid));
       // Occupied toggle is free. Any content edit sends the listing back to 'pending' for re-review.
       allow update: if isAdmin() || (owns(resource.data) && (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability'])
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmedAt']) && request.resource.data.confirmedAt == request.time)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','area','type','rent','desc','phone','water','parking','landmark','images','status'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','area','type','rent','desc','phone','water','parking','landmark','images','status','lat','lng'])
               && request.resource.data.status == 'pending' && okListing(request.resource.data))));
       allow delete: if owns(resource.data) || isAdmin();
+    }
+
+    // Landlord profile: private ID details. Owner and admin only. ID number and name are locked after creation.
+    match /lprofile/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if emailOk() && request.auth.uid == uid && me().role in ['landlord','agent']
+        && request.resource.data.keys().hasOnly(['uid','fullName','landlordType','agency','phone','whatsapp','altPhone','area','location','portfolio','hours','photo','idType','idNumber','idHash','consent','createdAt'])
+        && request.resource.data.uid == uid && request.resource.data.consent == true
+        && okProf(request.resource.data)
+        && request.resource.data.idType in ['national','passport','alien']
+        && txt(request.resource.data.fullName, 60) && request.resource.data.fullName.size() >= 5
+        && txt(request.resource.data.idNumber, 12) && request.resource.data.idNumber.size() >= 5
+        && request.resource.data.idHash is string && request.resource.data.idHash.size() == 64
+        && existsAfter(/databases/$(db)/documents/idindex/$(request.resource.data.idHash));
+      allow update: if isAdmin() || (emailOk() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['landlordType','agency','phone','whatsapp','altPhone','area','location','portfolio','hours','photo','updatedAt'])
+        && okProf(request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // One account per ID: the document id is a hash of the ID number, so a second account cannot reuse it.
+    match /idindex/{h} {
+      allow create: if emailOk() && h.size() == 64
+        && request.resource.data.keys().hasOnly(['uid','at'])
+        && request.resource.data.uid == request.auth.uid
+        && existsAfter(/databases/$(db)/documents/lprofile/$(request.auth.uid));
+      allow read, update, delete: if isAdmin();
     }
 
     // Landlord ID and ownership documents (files live in private Storage path verification/{uid}/)
